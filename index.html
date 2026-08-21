@@ -1,0 +1,2397 @@
+<!-- Chosen Palette: Indigo Slate & Violet (Indigo #4F46E5, Purple #9333EA, Slate #0F172A) -->
+<!-- Application Structure Plan: Integrated Flashcard & Quiz App supporting Multiple Google Sheets (Life Thematic + Songs Database). Features visual thematic icons, 3D flip card, audio-only flip quiz, and choice quiz. -->
+<!doctype html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>日語情境與歌曲單字記憶庫 (Thematic & Songs Flashcards)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <!-- SheetJS for Excel & Google Sheets CSV Reading -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <style>
+      body {
+        font-family: "Plus Jakarta Sans", "Noto Sans JP", sans-serif;
+        background-color: #f8fafc;
+      }
+
+      .perspective-1000 {
+        perspective: 1000px;
+      }
+
+      .card-inner {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        transform-style: preserve-3d;
+      }
+
+      .card-inner.is-flipped {
+        transform: rotateY(180deg);
+      }
+
+      .card-front,
+      .card-back {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        height: 100%;
+        -webkit-backface-visibility: hidden;
+        backface-visibility: hidden;
+        border-radius: 1.5rem;
+        overflow: hidden;
+        box-sizing: border-box;
+      }
+
+      .card-front {
+        transform: rotateY(0deg);
+        z-index: 2;
+      }
+
+      .card-back {
+        transform: rotateY(180deg);
+        z-index: 1;
+      }
+
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #f1f5f9;
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #cbd5e1;
+        border-radius: 4px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #94a3b8;
+      }
+
+      .bg-pattern {
+        background-image: radial-gradient(#e2e8f0 1px, transparent 1px);
+        background-size: 16px 16px;
+      }
+    </style>
+  </head>
+  <body
+    class="bg-slate-50 text-slate-800 min-h-screen flex flex-col justify-between bg-pattern antialiased"
+  >
+    <header
+      class="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-0 z-30"
+    >
+      <div
+        class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+      >
+        <div class="flex items-center space-x-3">
+          <div
+            class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-200"
+          >
+            <span class="font-bold text-xl">語</span>
+          </div>
+          <div>
+            <h1 class="font-bold text-lg text-slate-800 leading-tight">
+              日語情境與歌曲單字庫
+            </h1>
+            <p class="text-xs text-slate-500">
+              生活主題・歌曲分類・雲端多表同步
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+          <div
+            class="flex items-center bg-slate-100 p-1 rounded-xl text-sm font-semibold text-slate-600"
+          >
+            <button
+              id="mode-cards-btn"
+              onclick="switchMode('cards')"
+              class="px-3.5 py-1.5 rounded-lg transition-all bg-white text-indigo-600 shadow-sm"
+            >
+              <i class="fa-solid fa-clone mr-1.5"></i>閃卡模式
+            </button>
+            <button
+              id="mode-listening-btn"
+              onclick="switchMode('listening')"
+              class="px-3.5 py-1.5 rounded-lg transition-all hover:text-indigo-600"
+            >
+              <i class="fa-solid fa-headphones mr-1.5"></i>聽音翻面測驗
+            </button>
+            <button
+              id="mode-quiz-btn"
+              onclick="switchMode('quiz')"
+              class="px-3.5 py-1.5 rounded-lg transition-all hover:text-indigo-600"
+            >
+              <i class="fa-solid fa-graduation-cap mr-1.5"></i>選擇測驗
+            </button>
+            <button
+              id="mode-list-btn"
+              onclick="switchMode('list')"
+              class="px-3.5 py-1.5 rounded-lg transition-all hover:text-indigo-600"
+            >
+              <i class="fa-solid fa-list-ul mr-1.5"></i>單字庫
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button
+              id="cloud-sync-btn"
+              onclick="syncAllGoogleSheets(true)"
+              class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5"
+            >
+              <i
+                id="cloud-sync-icon"
+                class="fa-solid fa-cloud-arrow-down text-indigo-600"
+              ></i>
+              <span id="cloud-sync-text">雲端同步</span>
+            </button>
+
+            <label
+              class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+            >
+              <i class="fa-solid fa-file-excel text-emerald-600"></i>匯入 Excel
+              <input
+                type="file"
+                id="excel-file-input"
+                accept=".xlsx, .xls, .csv"
+                class="hidden"
+                onchange="importExcelFile(event)"
+              />
+            </label>
+
+            <button
+              onclick="openAddWordModal()"
+              class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-sm flex items-center gap-1.5"
+            >
+              <i class="fa-solid fa-plus"></i>新增單字
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main
+      class="max-w-5xl mx-auto px-4 py-6 flex-1 w-full flex flex-col items-center"
+    >
+      <!-- Toolbar -->
+      <section
+        id="toolbar-section"
+        class="w-full mb-6 bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-4"
+      >
+        <div
+          class="flex flex-wrap items-center gap-2"
+          id="category-filters"
+        ></div>
+
+        <div
+          class="flex items-center space-x-3 text-xs font-medium text-slate-600"
+        >
+          <label
+            class="flex items-center space-x-1.5 cursor-pointer select-none"
+          >
+            <input
+              type="checkbox"
+              id="auto-speak"
+              checked
+              class="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4"
+            />
+            <span>翻面發音</span>
+          </label>
+          <div class="h-4 w-[1px] bg-slate-200"></div>
+          <div class="flex items-center space-x-1 bg-slate-100 p-1 rounded-lg">
+            <button
+              id="speed-slow"
+              onclick="setSpeed(0.75)"
+              class="px-2 py-0.5 rounded text-xs transition-all font-semibold"
+            >
+              0.75x 慢速
+            </button>
+            <button
+              id="speed-normal"
+              onclick="setSpeed(1.0)"
+              class="px-2 py-0.5 rounded text-xs transition-all font-semibold bg-white text-indigo-600 shadow-xs"
+            >
+              1.0x 原速
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- FLASHCARDS VIEW -->
+      <section
+        id="view-cards"
+        class="w-full flex flex-col items-center max-w-lg"
+      >
+        <div
+          class="w-full flex items-center justify-between mb-3 px-1 text-sm text-slate-500 font-medium"
+        >
+          <span id="card-counter">1 / 40</span>
+          <div class="flex items-center space-x-2">
+            <button
+              id="random-toggle-btn"
+              onclick="toggleRandomMode()"
+              class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-600 transition-all flex items-center gap-1"
+            >
+              <i class="fa-solid fa-shuffle"></i>
+              <span id="random-btn-text">順序播放</span>
+            </button>
+          </div>
+        </div>
+
+        <div
+          class="w-full h-80 sm:h-96 perspective-1000 cursor-pointer select-none"
+          onclick="flipCard()"
+        >
+          <div
+            id="flashcard"
+            class="card-inner shadow-xl shadow-slate-200/80 rounded-3xl"
+          >
+            <!-- Card Front -->
+            <div
+              class="card-front bg-white border border-slate-200 flex flex-col justify-between p-6 sm:p-8"
+            >
+              <div class="flex justify-between items-center w-full z-10">
+                <span
+                  id="front-category"
+                  class="px-3.5 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-100 flex items-center gap-1.5"
+                >
+                  🍎 水果食物
+                </span>
+                <div class="flex items-center gap-2">
+                  <button
+                    onclick="
+                      event.stopPropagation();
+                      toggleStarCurrentWord();
+                    "
+                    id="front-star-btn"
+                    class="w-9 h-9 rounded-full bg-slate-100 hover:bg-amber-100 text-slate-400 hover:text-amber-500 flex items-center justify-center transition-all"
+                  >
+                    <i class="fa-solid fa-star"></i>
+                  </button>
+                  <button
+                    onclick="
+                      event.stopPropagation();
+                      speakCurrentWord();
+                    "
+                    class="w-9 h-9 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-600 flex items-center justify-center transition-all shadow-sm"
+                  >
+                    <i class="fa-solid fa-volume-high"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="my-auto text-center">
+                <div
+                  id="front-kana"
+                  class="text-5xl sm:text-7xl font-bold text-slate-800 tracking-wide font-japanese my-2"
+                >
+                  りんご
+                </div>
+              </div>
+
+              <div
+                class="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5"
+              >
+                <i class="fa-solid fa-rotate"></i>
+                <span>點擊卡片或按空白鍵翻面看答案</span>
+              </div>
+            </div>
+
+            <!-- Card Back -->
+            <div
+              class="card-back bg-gradient-to-br from-indigo-950 via-slate-900 to-indigo-900 text-white border border-indigo-800 flex flex-col justify-between p-5 sm:p-7"
+            >
+              <div class="flex justify-between items-center w-full z-10">
+                <span
+                  id="back-category"
+                  class="px-3.5 py-1 rounded-full text-xs font-bold bg-white/15 text-indigo-100 border border-white/10 flex items-center gap-1.5"
+                >
+                  🍎 水果食物
+                </span>
+                <div class="flex items-center gap-2">
+                  <button
+                    onclick="
+                      event.stopPropagation();
+                      toggleStarCurrentWord();
+                    "
+                    id="back-star-btn"
+                    class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 flex items-center justify-center transition-all"
+                  >
+                    <i class="fa-solid fa-star"></i>
+                  </button>
+                  <button
+                    onclick="
+                      event.stopPropagation();
+                      speakCurrentWord();
+                    "
+                    class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all backdrop-blur-sm"
+                  >
+                    <i class="fa-solid fa-volume-high"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="my-auto text-center space-y-3 py-1">
+                <div class="flex flex-col items-center justify-center gap-1">
+                  <div class="flex items-baseline justify-center gap-2">
+                    <h2
+                      id="back-kana-main"
+                      class="text-4xl sm:text-5xl font-bold text-white font-japanese tracking-wide"
+                    >
+                      りんご
+                    </h2>
+                    <span
+                      id="back-katakana"
+                      class="text-lg sm:text-xl text-indigo-300 font-japanese font-medium"
+                    >
+                      (リンゴ)
+                    </span>
+                  </div>
+                  <div
+                    id="back-romaji"
+                    class="text-base sm:text-lg font-semibold text-indigo-200 font-mono tracking-wider"
+                  >
+                    ringo
+                  </div>
+                </div>
+
+                <div
+                  class="flex flex-wrap items-center justify-center gap-2 text-sm sm:text-base pt-1"
+                >
+                  <div
+                    id="back-meaning-container"
+                    class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-white/15 border border-white/20 text-white font-bold shadow-sm"
+                  >
+                    <span
+                      class="text-indigo-300 font-semibold text-xs sm:text-sm"
+                      >中文：</span
+                    >
+                    <span
+                      id="back-meaning"
+                      class="text-lg sm:text-xl text-white font-bold"
+                      >蘋果</span
+                    >
+                    <span
+                      id="back-kanji-text"
+                      class="text-indigo-200 font-japanese font-medium text-base sm:text-lg ml-0.5"
+                      >(林檎)</span
+                    >
+                  </div>
+                </div>
+              </div>
+
+              <div
+                class="bg-white/10 rounded-2xl p-3 backdrop-blur-md border border-white/10 text-left"
+              >
+                <div
+                  class="flex items-center justify-between text-xs text-indigo-200 mb-1"
+                >
+                  <span class="font-semibold"
+                    ><i class="fa-regular fa-comment-dots mr-1"></i>例句 /
+                    歌詞應用</span
+                  >
+                  <button
+                    onclick="
+                      event.stopPropagation();
+                      speakExample();
+                    "
+                    class="text-indigo-200 hover:text-white transition-colors flex items-center gap-1"
+                  >
+                    <i class="fa-solid fa-volume-low"></i> 朗讀
+                  </button>
+                </div>
+                <p
+                  id="back-sentence-ja"
+                  class="text-xs sm:text-sm font-medium text-slate-100 font-japanese leading-snug"
+                >
+                  甘いりんごを食べます。
+                </p>
+                <p id="back-sentence-zh" class="text-xs text-slate-300 mt-0.5">
+                  吃甜蘋果。
+                </p>
+              </div>
+
+              <div
+                class="flex items-center justify-between pt-2 border-t border-white/10 text-[11px] text-slate-400"
+              >
+                <span
+                  >鍵盤
+                  <kbd
+                    class="px-1.5 py-0.5 bg-white/10 rounded font-mono text-slate-200"
+                    >Space</kbd
+                  >
+                  翻面</span
+                >
+                <span
+                  ><kbd
+                    class="px-1.5 py-0.5 bg-white/10 rounded font-mono text-slate-200"
+                    >←</kbd
+                  >
+                  <kbd
+                    class="px-1.5 py-0.5 bg-white/10 rounded font-mono text-slate-200"
+                    >→</kbd
+                  >
+                  切換</span
+                >
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="w-full flex items-center justify-between gap-3 mt-6">
+          <button
+            onclick="prevCard()"
+            class="flex-1 py-3 px-4 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 hover:border-slate-300 text-slate-700 font-semibold shadow-sm transition-all flex items-center justify-center gap-2 active:scale-95"
+          >
+            <i class="fa-solid fa-arrow-left"></i>
+            <span>上一張</span>
+          </button>
+
+          <button
+            onclick="speakCurrentWord()"
+            class="w-14 h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shadow-lg shadow-indigo-200 transition-all active:scale-95"
+            title="播放發音 (S)"
+          >
+            <i class="fa-solid fa-volume-high text-lg"></i>
+          </button>
+
+          <button
+            onclick="nextCard()"
+            class="flex-1 py-3 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-md shadow-indigo-200 transition-all flex items-center justify-center gap-2 active:scale-95"
+          >
+            <span>下一張</span>
+            <i class="fa-solid fa-arrow-right"></i>
+          </button>
+        </div>
+      </section>
+
+      <!-- LISTENING FLIP QUIZ VIEW -->
+      <section
+        id="view-listening"
+        class="w-full flex flex-col items-center max-w-lg hidden"
+      >
+        <div
+          class="w-full flex items-center justify-between mb-3 px-1 text-sm text-slate-500 font-medium"
+        >
+          <span
+            id="listen-counter"
+            class="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full"
+            >題號：1 / 10</span
+          >
+          <span
+            id="listen-stats"
+            class="text-xs font-semibold text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full"
+            >已掌握：0</span
+          >
+        </div>
+
+        <div
+          class="w-full h-80 sm:h-96 perspective-1000 cursor-pointer select-none"
+          onclick="flipListeningCard()"
+        >
+          <div
+            id="listening-flashcard"
+            class="card-inner shadow-xl shadow-slate-200/80 rounded-3xl"
+          >
+            <div
+              class="card-front bg-white border border-slate-200 flex flex-col justify-between p-6 sm:p-8"
+            >
+              <div class="flex justify-between items-center w-full z-10">
+                <span
+                  class="px-3.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1.5"
+                >
+                  🎧 聽音記憶測驗
+                </span>
+                <span class="text-xs text-slate-400"
+                  >只聽發音・回想單字與意思</span
+                >
+              </div>
+
+              <div class="my-auto flex flex-col items-center justify-center">
+                <button
+                  onclick="
+                    event.stopPropagation();
+                    playCurrentListeningAudio();
+                  "
+                  class="w-24 h-24 rounded-full bg-gradient-to-tr from-indigo-600 to-purple-600 hover:scale-105 active:scale-95 text-white flex items-center justify-center shadow-xl shadow-indigo-300 transition-all"
+                >
+                  <i class="fa-solid fa-volume-high text-3xl"></i>
+                </button>
+                <p class="text-sm font-bold text-slate-600 mt-4">
+                  點擊播放發音
+                </p>
+                <p class="text-xs text-slate-400 mt-1">
+                  聽完後回想假名與意思，翻面看答案
+                </p>
+              </div>
+
+              <div
+                class="text-center text-xs text-slate-400 flex items-center justify-center gap-1.5"
+              >
+                <i class="fa-solid fa-rotate"></i>
+                <span>點擊卡片翻面看答案</span>
+              </div>
+            </div>
+
+            <div
+              class="card-back bg-gradient-to-br from-indigo-950 via-slate-900 to-purple-950 text-white border border-indigo-800 flex flex-col justify-between p-5 sm:p-7"
+            >
+              <div class="flex justify-between items-center w-full z-10">
+                <span
+                  id="listen-back-category"
+                  class="px-3.5 py-1 rounded-full text-xs font-bold bg-white/15 text-indigo-100 border border-white/10 flex items-center gap-1.5"
+                >
+                  主題
+                </span>
+                <button
+                  onclick="
+                    event.stopPropagation();
+                    playCurrentListeningAudio();
+                  "
+                  class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all"
+                >
+                  <i class="fa-solid fa-volume-high"></i>
+                </button>
+              </div>
+
+              <div class="my-auto text-center space-y-3 py-1">
+                <div class="flex flex-col items-center justify-center gap-1">
+                  <div class="flex items-baseline justify-center gap-2">
+                    <h2
+                      id="listen-back-kana"
+                      class="text-4xl sm:text-5xl font-bold text-white font-japanese tracking-wide"
+                    >
+                      --
+                    </h2>
+                    <span
+                      id="listen-back-katakana"
+                      class="text-lg sm:text-xl text-indigo-300 font-japanese font-medium"
+                    ></span>
+                  </div>
+                  <div
+                    id="listen-back-romaji"
+                    class="text-base sm:text-lg font-semibold text-indigo-200 font-mono tracking-wider"
+                  >
+                    --
+                  </div>
+                </div>
+
+                <div
+                  class="flex flex-wrap items-center justify-center gap-2 text-sm sm:text-base pt-1"
+                >
+                  <div
+                    class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-white/15 border border-white/20 text-white font-bold shadow-sm"
+                  >
+                    <span
+                      class="text-indigo-300 font-semibold text-xs sm:text-sm"
+                      >中文：</span
+                    >
+                    <span
+                      id="listen-back-meaning"
+                      class="text-lg sm:text-xl text-white font-bold"
+                      >--</span
+                    >
+                    <span
+                      id="listen-back-kanji"
+                      class="text-indigo-200 font-japanese font-medium text-base sm:text-lg ml-0.5"
+                    ></span>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                class="bg-white/10 rounded-2xl p-3 backdrop-blur-md border border-white/10 text-left"
+              >
+                <div
+                  class="flex items-center justify-between text-xs text-indigo-200 mb-1"
+                >
+                  <span class="font-semibold"
+                    ><i class="fa-regular fa-comment-dots mr-1"></i>例句 /
+                    歌詞</span
+                  >
+                  <button
+                    onclick="
+                      event.stopPropagation();
+                      speakListeningExample();
+                    "
+                    class="text-indigo-200 hover:text-white transition-colors flex items-center gap-1"
+                  >
+                    <i class="fa-solid fa-volume-low"></i> 朗讀
+                  </button>
+                </div>
+                <p
+                  id="listen-back-sent-ja"
+                  class="text-xs sm:text-sm font-medium text-slate-100 font-japanese leading-snug"
+                >
+                  --
+                </p>
+                <p
+                  id="listen-back-sent-zh"
+                  class="text-xs text-slate-300 mt-0.5"
+                >
+                  --
+                </p>
+              </div>
+
+              <div class="text-center text-[11px] text-slate-400">
+                評估記憶成果，點擊下方前往下一題
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="w-full flex items-center justify-between gap-3 mt-6">
+          <button
+            onclick="handleListeningScore(false)"
+            class="flex-1 py-3 px-4 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-semibold shadow-sm transition-all flex items-center justify-center gap-2 active:scale-95"
+          >
+            <i class="fa-solid fa-xmark"></i>
+            <span>不熟 / 沒猜出</span>
+          </button>
+          <button
+            onclick="playCurrentListeningAudio()"
+            class="w-14 h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center shadow-lg shadow-indigo-200 transition-all active:scale-95"
+            title="再次播放發音"
+          >
+            <i class="fa-solid fa-volume-high text-lg"></i>
+          </button>
+          <button
+            onclick="handleListeningScore(true)"
+            class="flex-1 py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-md shadow-emerald-200 transition-all flex items-center justify-center gap-2 active:scale-95"
+          >
+            <i class="fa-solid fa-check"></i>
+            <span>記住了！</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- QUIZ VIEW -->
+      <section
+        id="view-quiz"
+        class="w-full max-w-xl hidden flex-col items-center"
+      >
+        <div
+          class="w-full bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-slate-200 flex flex-col items-center text-center"
+        >
+          <div class="flex items-center justify-between w-full mb-6">
+            <span
+              id="quiz-progress"
+              class="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full"
+            >
+              題號：1 / 10
+            </span>
+            <span
+              id="quiz-score"
+              class="text-xs font-semibold text-emerald-600 bg-emerald-50 px-3 py-1 rounded-full"
+            >
+              得分：0
+            </span>
+          </div>
+
+          <div class="my-4 w-full">
+            <p
+              class="text-xs text-slate-400 font-semibold tracking-wider uppercase mb-2"
+            >
+              請選擇正確的中文意思
+            </p>
+            <div class="flex items-center justify-center gap-3 my-2">
+              <h2
+                id="quiz-target-kana"
+                class="text-5xl font-bold text-slate-800 font-japanese"
+              >
+                --
+              </h2>
+              <button
+                onclick="speakQuizWord()"
+                class="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 hover:bg-indigo-100 flex items-center justify-center transition-all"
+              >
+                <i class="fa-solid fa-volume-high"></i>
+              </button>
+            </div>
+          </div>
+
+          <div
+            id="quiz-options-container"
+            class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full mt-6"
+          ></div>
+          <div
+            id="quiz-feedback"
+            class="mt-6 p-3 rounded-xl w-full text-sm font-semibold hidden"
+          ></div>
+
+          <button
+            id="quiz-next-btn"
+            onclick="nextQuizQuestion()"
+            class="mt-4 px-6 py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-xl text-sm transition-all hidden"
+          >
+            下一題 <i class="fa-solid fa-chevron-right ml-1"></i>
+          </button>
+        </div>
+      </section>
+
+      <!-- VOCAB LIST VIEW -->
+      <section id="view-list" class="w-full max-w-4xl hidden">
+        <div
+          class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden"
+        >
+          <div
+            class="p-4 sm:p-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div>
+              <h2 class="font-bold text-slate-800 text-lg">
+                主題與歌曲單字總覽
+              </h2>
+              <p class="text-xs text-slate-500">
+                已串接生活主題試算表與歌曲試算表，支援動態分類提取
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                onclick="syncAllGoogleSheets(true)"
+                class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5"
+              >
+                <i class="fa-solid fa-cloud-arrow-down text-indigo-600"></i>同步
+                Google 試算表
+              </button>
+
+              <button
+                onclick="exportToExcel()"
+                class="px-3 py-1.5 bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-300 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5"
+              >
+                <i class="fa-solid fa-file-export text-emerald-600"></i>匯出
+                Excel
+              </button>
+
+              <button
+                onclick="resetToDefaultVocab()"
+                class="px-3 py-1.5 text-xs text-slate-400 hover:text-rose-600 transition-colors"
+              >
+                <i class="fa-solid fa-rotate-left mr-1"></i>重置
+              </button>
+              <div class="text-xs font-medium text-slate-500 pl-2">
+                共
+                <span id="list-total-count" class="font-bold text-indigo-600"
+                  >0</span
+                >
+                個單字
+              </div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm text-slate-600">
+              <thead
+                class="bg-slate-50 text-xs text-slate-400 font-semibold uppercase border-b border-slate-100"
+              >
+                <tr>
+                  <th class="px-4 py-3 text-center">標記</th>
+                  <th class="px-6 py-3">分類主題</th>
+                  <th class="px-6 py-3">平假名 / 片假名</th>
+                  <th class="px-6 py-3">漢字</th>
+                  <th class="px-6 py-3">羅馬拼音</th>
+                  <th class="px-6 py-3">中文翻譯</th>
+                  <th class="px-6 py-3">例句 / 歌詞</th>
+                  <th class="px-4 py-3 text-center">操作</th>
+                </tr>
+              </thead>
+              <tbody
+                id="word-list-tbody"
+                class="divide-y divide-slate-100 font-medium"
+              ></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Add Custom Word Modal -->
+    <div
+      id="add-modal"
+      class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden"
+    >
+      <div
+        class="bg-white w-full max-w-md rounded-3xl p-6 shadow-2xl relative border border-slate-100"
+      >
+        <button
+          onclick="closeAddWordModal()"
+          class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 text-slate-400 hover:text-slate-600 flex items-center justify-center"
+        >
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+        <h3
+          class="font-bold text-lg text-slate-800 mb-4 flex items-center gap-2"
+        >
+          <i class="fa-solid fa-plus-circle text-indigo-600"></i>
+          新增單字到資料庫
+        </h3>
+
+        <form onsubmit="handleAddWordSubmit(event)" class="space-y-3 text-xs">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1"
+              >主題分類 (例：水果、日期、數字、歌曲、日常)</label
+            >
+            <input
+              type="text"
+              id="new-cat"
+              required
+              placeholder="例如：水果、日期、歌曲、J-POP"
+              class="w-full p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-600"
+            />
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1"
+                >平假名 (必填)</label
+              >
+              <input
+                type="text"
+                id="new-kana"
+                required
+                placeholder="例如：りんご"
+                class="w-full p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-600 font-japanese"
+              />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1"
+                >片假名</label
+              >
+              <input
+                type="text"
+                id="new-katakana"
+                placeholder="例如：リンゴ"
+                class="w-full p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-600 font-japanese"
+              />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1"
+                >日文漢字</label
+              >
+              <input
+                type="text"
+                id="new-kanji"
+                placeholder="例如：林檎"
+                class="w-full p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-600 font-japanese"
+              />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-600 mb-1"
+                >羅馬拼音</label
+              >
+              <input
+                type="text"
+                id="new-romaji"
+                placeholder="例如：ringo"
+                class="w-full p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-600"
+              />
+            </div>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1"
+              >中文翻譯 (必填)</label
+            >
+            <input
+              type="text"
+              id="new-meaning"
+              required
+              placeholder="例如：蘋果"
+              class="w-full p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-600"
+            />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1"
+              >日文例句 / 歌詞</label
+            >
+            <input
+              type="text"
+              id="new-sentence-ja"
+              placeholder="例：甘いりんごを食べます。"
+              class="w-full p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-600 font-japanese"
+            />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1"
+              >中文例句 / 翻譯</label
+            >
+            <input
+              type="text"
+              id="new-sentence-zh"
+              placeholder="例：吃甜蘋果。"
+              class="w-full p-2.5 rounded-xl border border-slate-200 focus:outline-none focus:border-indigo-600"
+            />
+          </div>
+
+          <div class="pt-3 flex gap-2">
+            <button
+              type="button"
+              onclick="closeAddWordModal()"
+              class="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 transition-all"
+            >
+              取消
+            </button>
+            <button
+              type="submit"
+              class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold transition-all"
+            >
+              儲存新增
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <footer
+      class="bg-white border-t border-slate-200 py-4 mt-8 text-center text-xs text-slate-400"
+    >
+      <div
+        class="max-w-5xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2"
+      >
+        <p>日語情境與歌曲單字記憶庫 &copy; 2026</p>
+        <p>已整合生活主題與歌曲試算表・支援圖像主題動態分類</p>
+      </div>
+    </footer>
+
+    <script>
+      /* -------------------------------------------------------------------------
+       * 1. MULTIPLE GOOGLE SHEETS & DEFAULT DATA
+       * ------------------------------------------------------------------------- */
+      // 包含生活主題表與歌曲表
+      const GOOGLE_SHEET_IDS = [
+        "1Y3Dn41xx7g7uql8l8FD4W9ZhhVfOm06GAONvZg1h0Bk", // 原本的生活主題表 (水果、日期、數字等)
+        "1GCEi2PJ5XFUsN3geh3y6GfoiPXcoqWDw6xrvZll-sQ0", // 歌曲分類表
+      ];
+
+      const defaultVocabularyData = [
+        // 水果與食物
+        {
+          id: 1,
+          category: "水果食物",
+          kana: "もも",
+          katakana: "",
+          kanji: "桃",
+          romaji: "momo",
+          meaning: "桃子",
+          sentenceJa: "甘くて美味しい桃を食べる。",
+          sentenceZh: "吃香甜好吃的桃子。",
+        },
+        {
+          id: 2,
+          category: "水果食物",
+          kana: "れもん",
+          katakana: "レモン",
+          kanji: "",
+          romaji: "remon",
+          meaning: "檸檬",
+          sentenceJa: "レモンを絞ってジュースを作る。",
+          sentenceZh: "擠檸檬做果汁。",
+        },
+        {
+          id: 3,
+          category: "水果食物",
+          kana: "めろん",
+          katakana: "メロン",
+          kanji: "",
+          romaji: "meron",
+          meaning: "哈密瓜",
+          sentenceJa: "高級なメロンを贈り物にする。",
+          sentenceZh: "把高級哈密瓜當作禮物。",
+        },
+        {
+          id: 4,
+          category: "水果食物",
+          kana: "ばなな",
+          katakana: "バナナ",
+          kanji: "",
+          romaji: "banana",
+          meaning: "香蕉",
+          sentenceJa: "朝食にバナナを食べる。",
+          sentenceZh: "早餐吃香蕉。",
+        },
+        {
+          id: 5,
+          category: "水果食物",
+          kana: "みかん",
+          katakana: "",
+          kanji: "蜜柑",
+          romaji: "mikan",
+          meaning: "橘子",
+          sentenceJa: "こたつに入ってみかんを食べる。",
+          sentenceZh: "窩在暖爐裡吃橘子。",
+        },
+        {
+          id: 6,
+          category: "水果食物",
+          kana: "ぶどう",
+          katakana: "",
+          kanji: "葡萄",
+          romaji: "budou",
+          meaning: "葡萄",
+          sentenceJa: "甘いぶどうを房ごと洗う。",
+          sentenceZh: "把甜葡萄整串洗乾淨。",
+        },
+        {
+          id: 7,
+          category: "水果食物",
+          kana: "いちご",
+          katakana: "",
+          kanji: "苺",
+          romaji: "ichigo",
+          meaning: "草莓",
+          sentenceJa: "新鮮な苺のケーキを買う。",
+          sentenceZh: "買新鮮的草莓蛋糕。",
+        },
+        {
+          id: 8,
+          category: "水果食物",
+          kana: "りんご",
+          katakana: "",
+          kanji: "林檎",
+          romaji: "ringo",
+          meaning: "蘋果",
+          sentenceJa: "毎日りんごを一個食べる。",
+          sentenceZh: "每天吃一顆蘋果。",
+        },
+        {
+          id: 9,
+          category: "水果食物",
+          kana: "ぴーまん",
+          katakana: "ピーマン",
+          kanji: "",
+          romaji: "piiman",
+          meaning: "青椒",
+          sentenceJa: "子供はピーマンが嫌いだ。",
+          sentenceZh: "小孩子討厭青椒。",
+        },
+        {
+          id: 10,
+          category: "水果食物",
+          kana: "ぷりん",
+          katakana: "プリン",
+          kanji: "",
+          romaji: "purin",
+          meaning: "布丁",
+          sentenceJa: "デザートに手作りのプリンを食べる。",
+          sentenceZh: "甜點吃手工布丁。",
+        },
+        {
+          id: 11,
+          category: "水果食物",
+          kana: "べんとう",
+          katakana: "",
+          kanji: "弁当",
+          romaji: "bentou",
+          meaning: "便當",
+          sentenceJa: "母が作った美味しい弁当を食べる。",
+          sentenceZh: "吃媽媽做的好吃便當。",
+        },
+
+        // 日常休閒
+        {
+          id: 12,
+          category: "日常休閒",
+          kana: "ねがい",
+          katakana: "",
+          kanji: "願い",
+          romaji: "negai",
+          meaning: "願望",
+          sentenceJa: "彼の願いが叶った。",
+          sentenceZh: "他的願望實現了。",
+        },
+        {
+          id: 13,
+          category: "日常休閒",
+          kana: "かばん",
+          katakana: "",
+          kanji: "鞄",
+          romaji: "kaban",
+          meaning: "包包",
+          sentenceJa: "新しいかばんでお出かけする。",
+          sentenceZh: "背著新包包出門。",
+        },
+        {
+          id: 14,
+          category: "日常休閒",
+          kana: "はなび",
+          katakana: "",
+          kanji: "花火",
+          romaji: "hanabi",
+          meaning: "煙火",
+          sentenceJa: "夏の夜空に打ち上げ花火を見る。",
+          sentenceZh: "在夏夜的天空中看煙火。",
+        },
+        {
+          id: 15,
+          category: "日常休閒",
+          kana: "ぱんだ",
+          katakana: "パンダ",
+          kanji: "",
+          romaji: "panda",
+          meaning: "熊貓",
+          sentenceJa: "動物園でパンダを見る。",
+          sentenceZh: "在動物園看熊貓。",
+        },
+        {
+          id: 16,
+          category: "日常休閒",
+          kana: "ぺんぎん",
+          katakana: "ペンギン",
+          kanji: "",
+          romaji: "pengin",
+          meaning: "企鵝",
+          sentenceJa: "水族館でペンギンが泳ぐ。",
+          sentenceZh: "企鵝在水族館裡游泳。",
+        },
+
+        // 日期時間
+        {
+          id: 17,
+          category: "日期時間",
+          kana: "きょう",
+          katakana: "",
+          kanji: "今日",
+          romaji: "kyou",
+          meaning: "今天",
+          sentenceJa: "今日はとてもいい天気だ。",
+          sentenceZh: "今天是個好天氣。",
+        },
+        {
+          id: 18,
+          category: "日期時間",
+          kana: "あした",
+          katakana: "",
+          kanji: "明日",
+          romaji: "ashita",
+          meaning: "明天",
+          sentenceJa: "明日は日曜日で休みだ。",
+          sentenceZh: "明天是星期日休息。",
+        },
+        {
+          id: 19,
+          category: "日期時間",
+          kana: "きのう",
+          katakana: "",
+          kanji: "昨日",
+          romaji: "kinou",
+          meaning: "昨天",
+          sentenceJa: "昨日は一日中雨だった。",
+          sentenceZh: "昨天下一整天雨。",
+        },
+        {
+          id: 20,
+          category: "日期時間",
+          kana: "げつようび",
+          katakana: "",
+          kanji: "月曜日",
+          getsuyoubi: "getsuyoubi",
+          meaning: "星期一",
+          sentenceJa: "月曜日から仕事が始まる。",
+          sentenceZh: "星期一開始上班。",
+        },
+
+        // 歌曲分類
+        {
+          id: 21,
+          category: "歌曲分類",
+          kana: "うた",
+          katakana: "",
+          kanji: "歌",
+          romaji: "uta",
+          meaning: "歌／歌曲",
+          sentenceJa: "大好きなうたを歌います。",
+          sentenceZh: "唱著最喜歡的歌。",
+        },
+        {
+          id: 22,
+          category: "歌曲分類",
+          kana: "おんがく",
+          katakana: "",
+          kanji: "音楽",
+          romaji: "ongaku",
+          meaning: "音樂",
+          sentenceJa: "毎日おんがくを聴きます。",
+          sentenceZh: "每天聽音樂。",
+        },
+        {
+          id: 23,
+          category: "歌曲分類",
+          kana: "メロディー",
+          katakana: "メロディー",
+          kanji: "",
+          romaji: "merodi-",
+          meaning: "旋律",
+          sentenceJa: "美しいメロディーが流れる。",
+          sentenceZh: "流淌著優美的旋律。",
+        },
+      ];
+
+      /* -------------------------------------------------------------------------
+       * 2. THEMATIC & MUSIC ICON MATCHER
+       * ------------------------------------------------------------------------- */
+      function getCategoryIcon(catName) {
+        const name = String(catName).toLowerCase();
+        if (
+          name.includes("歌") ||
+          name.includes("曲") ||
+          name.includes("音") ||
+          name.includes("樂") ||
+          name.includes("music")
+        )
+          return "🎵";
+        if (
+          name.includes("果") ||
+          name.includes("食") ||
+          name.includes("菜") ||
+          name.includes("餐") ||
+          name.includes("飲")
+        )
+          return "🍎";
+        if (
+          name.includes("日") ||
+          name.includes("時") ||
+          name.includes("月") ||
+          name.includes("期") ||
+          name.includes("年")
+        )
+          return "📅";
+        if (
+          name.includes("數") ||
+          name.includes("量") ||
+          name.includes("錢") ||
+          name.includes("幣")
+        )
+          return "🔢";
+        if (
+          name.includes("影") ||
+          name.includes("片") ||
+          name.includes("劇") ||
+          name.includes("遊") ||
+          name.includes("休")
+        )
+          return "🎬";
+        if (
+          name.includes("物") ||
+          name.includes("具") ||
+          name.includes("服") ||
+          name.includes("品")
+        )
+          return "🎒";
+        if (
+          name.includes("人") ||
+          name.includes("家") ||
+          name.includes("友") ||
+          name.includes("身")
+        )
+          return "👥";
+        if (
+          name.includes("動") ||
+          name.includes("生") ||
+          name.includes("花") ||
+          name.includes("植")
+        )
+          return "🌿";
+        if (
+          name.includes("車") ||
+          name.includes("交") ||
+          name.includes("地") ||
+          name.includes("站")
+        )
+          return "🚗";
+        return "🏷️";
+      }
+
+      /* -------------------------------------------------------------------------
+       * 3. STATE & STORAGE
+       * ------------------------------------------------------------------------- */
+      let vocabularyDb = [];
+      let markedWordIds = new Set();
+      let currentCategory = "all";
+      let filteredWords = [];
+      let isFlipped = false;
+      let speechSpeed = 1.0;
+      let currentMode = "cards";
+
+      let isRandomMode = false;
+      let cardSequence = [];
+      let sequenceIdx = 0;
+
+      let quizScore = 0;
+      let quizIndex = 0;
+      let quizTotal = 10;
+      let currentQuizQuestion = null;
+
+      let listeningIndex = 0;
+      let listeningTotal = 10;
+      let listeningLearnedCount = 0;
+      let listeningSequence = [];
+      let currentListeningWord = null;
+      let isListeningFlipped = false;
+
+      const DB_KEY = "unified_thematic_songs_db_v1";
+      const MARKED_KEY = "unified_thematic_songs_marked_v1";
+
+      function getRowValue(row, possibleKeys) {
+        for (const key of possibleKeys) {
+          if (
+            row[key] !== undefined &&
+            row[key] !== null &&
+            String(row[key]).trim() !== ""
+          ) {
+            return String(row[key]).trim();
+          }
+        }
+        const rowKeys = Object.keys(row);
+        for (const pKey of possibleKeys) {
+          const matched = rowKeys.find(
+            (k) => k.trim().toLowerCase() === pKey.toLowerCase(),
+          );
+          if (
+            matched &&
+            row[matched] !== undefined &&
+            row[matched] !== null &&
+            String(row[matched]).trim() !== ""
+          ) {
+            return String(row[matched]).trim();
+          }
+        }
+        return "";
+      }
+
+      function renderCategoryFilters() {
+        const container = document.getElementById("category-filters");
+        if (!container) return;
+
+        const categories = Array.from(
+          new Set(vocabularyDb.map((w) => w.category).filter(Boolean)),
+        );
+
+        let html = `
+                <button onclick="setCategory('all')" class="cat-btn ${currentCategory === "all" ? "active bg-indigo-600 text-white shadow-sm shadow-indigo-200" : "text-slate-600 hover:bg-slate-100"} px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5" data-cat="all">
+                    <span>🌟 全部</span>
+                </button>
+                <button onclick="setCategory('marked')" class="cat-btn ${currentCategory === "marked" ? "active bg-indigo-600 text-white shadow-sm shadow-indigo-200" : "text-amber-600 hover:bg-amber-50 border border-amber-200"} px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5" data-cat="marked">
+                    <i class="fa-solid fa-star text-amber-500"></i>
+                    <span>標記複習 (<span id="marked-count-badge">${markedWordIds.size}</span>)</span>
+                </button>
+            `;
+
+        categories.forEach((cat) => {
+          const icon = getCategoryIcon(cat);
+          const isActive = currentCategory === cat;
+          const activeClass = isActive
+            ? "active bg-indigo-600 text-white shadow-sm shadow-indigo-200"
+            : "text-slate-600 hover:bg-slate-100 border border-slate-200/60";
+          html += `
+                    <button onclick="setCategory('${cat}')" class="cat-btn ${activeClass} px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5" data-cat="${cat}">
+                        <span>${icon} ${cat}</span>
+                    </button>
+                `;
+        });
+
+        container.innerHTML = html;
+      }
+
+      async function fetchSingleSheet(sheetId) {
+        const url = `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv`;
+        const response = await fetch(url);
+        if (!response.ok) return [];
+
+        const csvText = await response.text();
+        if (csvText.includes("<!DOCTYPE html>") || csvText.includes("<html"))
+          return [];
+
+        const workbook = XLSX.read(csvText, { type: "string" });
+        const firstSheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[firstSheetName];
+        const jsonData = XLSX.utils.sheet_to_json(worksheet);
+
+        if (!jsonData || jsonData.length === 0) return [];
+
+        return jsonData
+          .map((row, index) => {
+            const category =
+              getRowValue(row, [
+                "分類",
+                "主題",
+                "歌單",
+                "曲風",
+                "category",
+                "Category",
+                "情境",
+              ]) || "其他主題";
+            const kana = getRowValue(row, [
+              "平假名",
+              "kana",
+              "Kana",
+              "平仮名",
+              "假名",
+            ]);
+            const katakana = getRowValue(row, [
+              "片假名",
+              "katakana",
+              "Katakana",
+              "片仮名",
+            ]);
+            const kanji = getRowValue(row, [
+              "漢字",
+              "kanji",
+              "Kanji",
+              "日文漢字",
+            ]);
+            const romaji = getRowValue(row, [
+              "羅馬拼音",
+              "romaji",
+              "Romaji",
+              "拼音",
+            ]);
+            const meaning = getRowValue(row, [
+              "中文",
+              "中文翻譯",
+              "meaning",
+              "Meaning",
+              "意思",
+              "翻譯",
+            ]);
+            const sentenceJa = getRowValue(row, [
+              "日文例句",
+              "歌詞",
+              "sentenceJa",
+              "例句",
+              "SentenceJa",
+            ]);
+            const sentenceZh = getRowValue(row, [
+              "中文例句",
+              "歌詞翻譯",
+              "sentenceZh",
+              "例句中文",
+              "SentenceZh",
+            ]);
+
+            if (!kana || !meaning) return null;
+
+            return {
+              id: sheetId.slice(-4) + "_" + (index + 1),
+              category: category,
+              kana: kana,
+              katakana: katakana,
+              kanji: kanji,
+              romaji: romaji,
+              meaning: meaning,
+              sentenceJa: sentenceJa || `${kana}を練習します。`,
+              sentenceZh: sentenceZh || `練習${meaning}。`,
+            };
+          })
+          .filter(Boolean);
+      }
+
+      async function syncAllGoogleSheets(showNotification = true) {
+        const icon = document.getElementById("cloud-sync-icon");
+        const text = document.getElementById("cloud-sync-text");
+
+        if (icon) icon.classList.add("fa-spin");
+        if (text) text.textContent = "同步中...";
+
+        try {
+          const fetchPromises = GOOGLE_SHEET_IDS.map((id) =>
+            fetchSingleSheet(id),
+          );
+          const results = await Promise.all(fetchPromises);
+          const merged = results.flat();
+
+          if (merged.length > 0) {
+            vocabularyDb = merged;
+            saveDatabase();
+            renderCategoryFilters();
+            filterVocabulary();
+            renderWordList();
+
+            if (showNotification) {
+              alert(
+                `成功同步 Google 試算表！共載入 ${merged.length} 個單字（包含生活主題與歌曲）。`,
+              );
+            }
+            return;
+          }
+          throw new Error("未取得有效資料");
+        } catch (err) {
+          console.warn("試算表同步失敗，使用預設單字庫：", err);
+          if (vocabularyDb.length === 0) {
+            vocabularyDb = [...defaultVocabularyData];
+            saveDatabase();
+            renderCategoryFilters();
+            filterVocabulary();
+            renderWordList();
+          }
+          if (showNotification) {
+            alert(
+              "同步失敗，請確認試算表共用權限設為「知道連結的人皆可檢視」。",
+            );
+          }
+        } finally {
+          if (icon) icon.classList.remove("fa-spin");
+          if (text) text.textContent = "雲端同步";
+        }
+      }
+
+      function loadDatabase() {
+        const savedDb = localStorage.getItem(DB_KEY);
+        if (savedDb) {
+          try {
+            const parsed = JSON.parse(savedDb);
+            vocabularyDb =
+              parsed && parsed.length > 0 ? parsed : [...defaultVocabularyData];
+          } catch (e) {
+            vocabularyDb = [...defaultVocabularyData];
+          }
+        } else {
+          vocabularyDb = [...defaultVocabularyData];
+        }
+
+        const savedMarked = localStorage.getItem(MARKED_KEY);
+        if (savedMarked) {
+          try {
+            markedWordIds = new Set(JSON.parse(savedMarked));
+          } catch (e) {
+            markedWordIds = new Set();
+          }
+        }
+        renderCategoryFilters();
+        syncAllGoogleSheets(false);
+      }
+
+      function saveDatabase() {
+        localStorage.setItem(DB_KEY, JSON.stringify(vocabularyDb));
+        localStorage.setItem(
+          MARKED_KEY,
+          JSON.stringify(Array.from(markedWordIds)),
+        );
+        const badge = document.getElementById("marked-count-badge");
+        if (badge) badge.textContent = markedWordIds.size;
+      }
+
+      function resetToDefaultVocab() {
+        if (confirm("確定要將單字庫恢復成預設內容嗎？")) {
+          vocabularyDb = [...defaultVocabularyData];
+          saveDatabase();
+          renderCategoryFilters();
+          filterVocabulary();
+          renderWordList();
+        }
+      }
+
+      function importExcelFile(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: "array" });
+            const firstSheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[firstSheetName];
+            const jsonData = XLSX.utils.sheet_to_json(worksheet);
+
+            if (!jsonData || jsonData.length === 0) {
+              alert("Excel 檔案內沒有資料！");
+              return;
+            }
+
+            let importedCount = 0;
+            const newItems = jsonData
+              .map((row, index) => {
+                const category =
+                  getRowValue(row, [
+                    "分類",
+                    "主題",
+                    "歌單",
+                    "曲風",
+                    "category",
+                    "Category",
+                  ]) || "自訂主題";
+                const kana = getRowValue(row, ["平假名", "kana", "Kana"]);
+                const katakana = getRowValue(row, [
+                  "片假名",
+                  "katakana",
+                  "Katakana",
+                ]);
+                const kanji = getRowValue(row, ["漢字", "kanji", "Kanji"]);
+                const romaji = getRowValue(row, [
+                  "羅馬拼音",
+                  "romaji",
+                  "Romaji",
+                ]);
+                const meaning = getRowValue(row, [
+                  "中文",
+                  "中文翻譯",
+                  "meaning",
+                ]);
+                const sentenceJa = getRowValue(row, [
+                  "日文例句",
+                  "歌詞",
+                  "sentenceJa",
+                ]);
+                const sentenceZh = getRowValue(row, [
+                  "中文例句",
+                  "歌詞翻譯",
+                  "sentenceZh",
+                ]);
+
+                if (!kana || !meaning) return null;
+
+                importedCount++;
+                return {
+                  id: "imp_" + Date.now() + index,
+                  category: category,
+                  kana: kana,
+                  katakana: katakana,
+                  kanji: kanji,
+                  romaji: romaji,
+                  meaning: meaning,
+                  sentenceJa: sentenceJa || `${kana}を練習します。`,
+                  sentenceZh: sentenceZh || `練習${meaning}。`,
+                };
+              })
+              .filter(Boolean);
+
+            if (newItems.length > 0) {
+              vocabularyDb = [...vocabularyDb, ...newItems];
+              saveDatabase();
+              renderCategoryFilters();
+              filterVocabulary();
+              renderWordList();
+              alert(`成功匯入 ${importedCount} 個單字！`);
+            }
+          } catch (err) {
+            alert("讀取 Excel 失敗，請確認檔案格式。");
+          }
+          event.target.value = "";
+        };
+        reader.readAsArrayBuffer(file);
+      }
+
+      function exportToExcel() {
+        if (vocabularyDb.length === 0) {
+          alert("目前單字庫沒有任何資料！");
+          return;
+        }
+
+        const exportData = vocabularyDb.map((item) => ({
+          分類: item.category,
+          平假名: item.kana,
+          片假名: item.katakana,
+          漢字: item.kanji,
+          羅馬拼音: item.romaji,
+          中文: item.meaning,
+          "例句/歌詞": item.sentenceJa,
+          "中文例句/翻譯": item.sentenceZh,
+        }));
+
+        const worksheet = XLSX.utils.json_to_sheet(exportData);
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, "綜合單字庫");
+        XLSX.writeFile(workbook, "日語綜合單字庫.xlsx");
+      }
+
+      function rebuildCardSequence() {
+        cardSequence = Array.from(
+          { length: filteredWords.length },
+          (_, i) => i,
+        );
+        if (isRandomMode) {
+          for (let i = cardSequence.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [cardSequence[i], cardSequence[j]] = [
+              cardSequence[j],
+              cardSequence[i],
+            ];
+          }
+        }
+        sequenceIdx = 0;
+      }
+
+      function toggleRandomMode() {
+        isRandomMode = !isRandomMode;
+        const btnText = document.getElementById("random-btn-text");
+        const btn = document.getElementById("random-toggle-btn");
+
+        if (isRandomMode) {
+          btnText.textContent = "隨機不重複";
+          btn.className =
+            "px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-100 text-indigo-700 transition-all flex items-center gap-1 shadow-xs";
+        } else {
+          btnText.textContent = "順序播放";
+          btn.className =
+            "px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-600 transition-all flex items-center gap-1";
+        }
+
+        rebuildCardSequence();
+        isFlipped = false;
+        updateCardInnerFlipState();
+        renderCard();
+      }
+
+      function filterVocabulary() {
+        if (currentCategory === "all") {
+          filteredWords = [...vocabularyDb];
+        } else if (currentCategory === "marked") {
+          filteredWords = vocabularyDb.filter((w) => markedWordIds.has(w.id));
+        } else {
+          filteredWords = vocabularyDb.filter(
+            (w) => w.category === currentCategory,
+          );
+        }
+
+        rebuildCardSequence();
+        isFlipped = false;
+        updateCardInnerFlipState();
+        renderCard();
+      }
+
+      function getCurrentWord() {
+        if (filteredWords.length === 0) return null;
+        const targetIndex = cardSequence[sequenceIdx] ?? 0;
+        return filteredWords[targetIndex];
+      }
+
+      function renderCard() {
+        const word = getCurrentWord();
+
+        if (!word) {
+          document.getElementById("card-counter").textContent = "0 / 0";
+          document.getElementById("front-kana").textContent =
+            currentCategory === "marked" ? "無標記單字" : "無資料";
+          document.getElementById("front-category").innerHTML = "🌟 提示";
+          document.getElementById("back-category").innerHTML = "🌟 提示";
+          document.getElementById("back-kana-main").textContent = "無資料";
+          document.getElementById("back-katakana").textContent = "";
+          document.getElementById("back-kanji-text").classList.add("hidden");
+          document.getElementById("back-romaji").textContent = "";
+          document.getElementById("back-meaning").textContent =
+            "請點擊上方「雲端同步」";
+          document.getElementById("back-sentence-ja").textContent =
+            "目前此分類下沒有單字。";
+          document.getElementById("back-sentence-zh").textContent = "";
+          return;
+        }
+
+        const icon = getCategoryIcon(word.category);
+
+        document.getElementById("card-counter").textContent =
+          `${sequenceIdx + 1} / ${filteredWords.length}`;
+        document.getElementById("front-category").innerHTML =
+          `${icon} ${word.category}`;
+        document.getElementById("front-kana").textContent = word.kana;
+
+        document.getElementById("back-category").innerHTML =
+          `${icon} ${word.category}`;
+        document.getElementById("back-kana-main").textContent = word.kana;
+        document.getElementById("back-katakana").textContent = word.katakana
+          ? `(${word.katakana})`
+          : "";
+        document.getElementById("back-romaji").textContent = word.romaji || "";
+        document.getElementById("back-meaning").textContent = word.meaning;
+
+        const kanjiEl = document.getElementById("back-kanji-text");
+        if (word.kanji && word.kanji !== word.kana) {
+          kanjiEl.textContent = `(${word.kanji})`;
+          kanjiEl.classList.remove("hidden");
+        } else {
+          kanjiEl.textContent = "";
+          kanjiEl.classList.add("hidden");
+        }
+
+        document.getElementById("back-sentence-ja").textContent =
+          word.sentenceJa || "";
+        document.getElementById("back-sentence-zh").textContent =
+          word.sentenceZh || "";
+
+        const isStarred = markedWordIds.has(word.id);
+        const frontStar = document.getElementById("front-star-btn");
+        const backStar = document.getElementById("back-star-btn");
+
+        if (isStarred) {
+          frontStar.className =
+            "w-9 h-9 rounded-full bg-amber-100 text-amber-500 flex items-center justify-center transition-all shadow-xs";
+          backStar.className =
+            "w-9 h-9 rounded-full bg-amber-400 text-amber-900 flex items-center justify-center transition-all shadow-xs";
+        } else {
+          frontStar.className =
+            "w-9 h-9 rounded-full bg-slate-100 hover:bg-amber-100 text-slate-400 hover:text-amber-500 flex items-center justify-center transition-all";
+          backStar.className =
+            "w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 flex items-center justify-center transition-all";
+        }
+      }
+
+      function flipCard() {
+        if (filteredWords.length === 0) return;
+        isFlipped = !isFlipped;
+        updateCardInnerFlipState();
+
+        if (document.getElementById("auto-speak").checked && isFlipped) {
+          speakCurrentWord();
+        }
+      }
+
+      function updateCardInnerFlipState() {
+        const cardEl = document.getElementById("flashcard");
+        if (isFlipped) {
+          cardEl.classList.add("is-flipped");
+        } else {
+          cardEl.classList.remove("is-flipped");
+        }
+      }
+
+      function nextCard() {
+        if (filteredWords.length === 0) return;
+        sequenceIdx = (sequenceIdx + 1) % filteredWords.length;
+        isFlipped = false;
+        updateCardInnerFlipState();
+        renderCard();
+      }
+
+      function prevCard() {
+        if (filteredWords.length === 0) return;
+        sequenceIdx =
+          (sequenceIdx - 1 + filteredWords.length) % filteredWords.length;
+        isFlipped = false;
+        updateCardInnerFlipState();
+        renderCard();
+      }
+
+      function toggleStarCurrentWord() {
+        const word = getCurrentWord();
+        if (!word) return;
+
+        if (markedWordIds.has(word.id)) {
+          markedWordIds.delete(word.id);
+        } else {
+          markedWordIds.add(word.id);
+        }
+
+        saveDatabase();
+        renderCard();
+
+        if (currentCategory === "marked") {
+          filterVocabulary();
+        }
+      }
+
+      function setCategory(cat) {
+        currentCategory = cat;
+        renderCategoryFilters();
+        filterVocabulary();
+      }
+
+      function setSpeed(speed) {
+        speechSpeed = speed;
+        const slowBtn = document.getElementById("speed-slow");
+        const normBtn = document.getElementById("speed-normal");
+
+        if (speed === 0.75) {
+          slowBtn.className =
+            "px-2 py-0.5 rounded text-xs transition-all font-semibold bg-white text-indigo-600 shadow-xs";
+          normBtn.className =
+            "px-2 py-0.5 rounded text-xs transition-all font-semibold text-slate-600";
+        } else {
+          normBtn.className =
+            "px-2 py-0.5 rounded text-xs transition-all font-semibold bg-white text-indigo-600 shadow-xs";
+          slowBtn.className =
+            "px-2 py-0.5 rounded text-xs transition-all font-semibold text-slate-600";
+        }
+      }
+
+      function speakJapaneseText(text) {
+        if (!text || !("speechSynthesis" in window)) return;
+
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = "ja-JP";
+        utterance.rate = speechSpeed;
+
+        const jaVoice = window.speechSynthesis
+          .getVoices()
+          .find((v) => v.lang === "ja-JP" || v.lang.startsWith("ja"));
+        if (jaVoice) {
+          utterance.voice = jaVoice;
+        }
+
+        window.speechSynthesis.speak(utterance);
+      }
+
+      function speakCurrentWord() {
+        const word = getCurrentWord();
+        if (word) speakJapaneseText(word.kana);
+      }
+
+      function speakExample() {
+        const word = getCurrentWord();
+        if (word && word.sentenceJa) speakJapaneseText(word.sentenceJa);
+      }
+
+      /* -------------------------------------------------------------------------
+       * 4. LISTENING FLIP QUIZ LOGIC
+       * ------------------------------------------------------------------------- */
+      function startListeningQuiz() {
+        if (vocabularyDb.length === 0) {
+          alert("單字庫目前沒有資料！");
+          return;
+        }
+        listeningIndex = 0;
+        listeningLearnedCount = 0;
+        listeningTotal = Math.min(10, vocabularyDb.length);
+        listeningSequence = [...vocabularyDb]
+          .sort(() => Math.random() - 0.5)
+          .slice(0, listeningTotal);
+        nextListeningQuestion();
+      }
+
+      function nextListeningQuestion() {
+        if (listeningIndex >= listeningTotal) {
+          showListeningResult();
+          return;
+        }
+
+        currentListeningWord = listeningSequence[listeningIndex];
+        listeningIndex++;
+        isListeningFlipped = false;
+        updateListeningFlipState();
+
+        const icon = getCategoryIcon(currentListeningWord.category);
+
+        document.getElementById("listen-counter").textContent =
+          `題號：${listeningIndex} / ${listeningTotal}`;
+        document.getElementById("listen-stats").textContent =
+          `已掌握：${listeningLearnedCount}`;
+
+        document.getElementById("listen-back-category").innerHTML =
+          `${icon} ${currentListeningWord.category}`;
+        document.getElementById("listen-back-kana").textContent =
+          currentListeningWord.kana;
+        document.getElementById("listen-back-katakana").textContent =
+          currentListeningWord.katakana
+            ? `(${currentListeningWord.katakana})`
+            : "";
+        document.getElementById("listen-back-romaji").textContent =
+          currentListeningWord.romaji || "";
+        document.getElementById("listen-back-meaning").textContent =
+          currentListeningWord.meaning;
+
+        const kanjiEl = document.getElementById("listen-back-kanji");
+        if (
+          currentListeningWord.kanji &&
+          currentListeningWord.kanji !== currentListeningWord.kana
+        ) {
+          kanjiEl.textContent = `(${currentListeningWord.kanji})`;
+        } else {
+          kanjiEl.textContent = "";
+        }
+
+        document.getElementById("listen-back-sent-ja").textContent =
+          currentListeningWord.sentenceJa || "";
+        document.getElementById("listen-back-sent-zh").textContent =
+          currentListeningWord.sentenceZh || "";
+
+        playCurrentListeningAudio();
+      }
+
+      function playCurrentListeningAudio() {
+        if (currentListeningWord) {
+          speakJapaneseText(currentListeningWord.kana);
+        }
+      }
+
+      function speakListeningExample() {
+        if (currentListeningWord && currentListeningWord.sentenceJa) {
+          speakJapaneseText(currentListeningWord.sentenceJa);
+        }
+      }
+
+      function flipListeningCard() {
+        isListeningFlipped = !isListeningFlipped;
+        updateListeningFlipState();
+        if (
+          isListeningFlipped &&
+          document.getElementById("auto-speak").checked
+        ) {
+          playCurrentListeningAudio();
+        }
+      }
+
+      function updateListeningFlipState() {
+        const cardEl = document.getElementById("listening-flashcard");
+        if (isListeningFlipped) {
+          cardEl.classList.add("is-flipped");
+        } else {
+          cardEl.classList.remove("is-flipped");
+        }
+      }
+
+      function handleListeningScore(known) {
+        if (known) {
+          listeningLearnedCount++;
+        }
+        nextListeningQuestion();
+      }
+
+      function showListeningResult() {
+        alert(
+          `🎉 聽音記憶測驗結束！\n本次測驗共 ${listeningTotal} 題，你成功掌握了 ${listeningLearnedCount} 個單字！`,
+        );
+        startListeningQuiz();
+      }
+
+      /* -------------------------------------------------------------------------
+       * 5. CHOICE QUIZ LOGIC
+       * ------------------------------------------------------------------------- */
+      function startQuiz() {
+        quizScore = 0;
+        quizIndex = 0;
+        document.getElementById("quiz-score").textContent = `得分：0`;
+        generateQuizQuestion();
+      }
+
+      function generateQuizQuestion() {
+        if (vocabularyDb.length < 4) {
+          alert("單字庫數量不足 4 個，無法進行測驗！");
+          return;
+        }
+
+        quizIndex++;
+        if (quizIndex > quizTotal) {
+          showQuizResult();
+          return;
+        }
+
+        document.getElementById("quiz-progress").textContent =
+          `題號：${quizIndex} / ${quizTotal}`;
+        document.getElementById("quiz-feedback").classList.add("hidden");
+        document.getElementById("quiz-next-btn").classList.add("hidden");
+
+        const randomIndex = Math.floor(Math.random() * vocabularyDb.length);
+        currentQuizQuestion = vocabularyDb[randomIndex];
+
+        document.getElementById("quiz-target-kana").textContent =
+          currentQuizQuestion.kana;
+
+        const options = [currentQuizQuestion];
+        while (options.length < 4) {
+          const opt =
+            vocabularyDb[Math.floor(Math.random() * vocabularyDb.length)];
+          if (!options.some((o) => o.id === opt.id)) {
+            options.push(opt);
+          }
+        }
+
+        options.sort(() => Math.random() - 0.5);
+
+        const container = document.getElementById("quiz-options-container");
+        container.innerHTML = "";
+
+        options.forEach((opt) => {
+          const icon = getCategoryIcon(opt.category);
+          const btn = document.createElement("button");
+          btn.className =
+            "quiz-opt-btn p-4 rounded-2xl bg-slate-50 border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 text-slate-800 font-semibold text-sm transition-all text-left flex items-center justify-between";
+          btn.innerHTML = `
+                    <span class="flex items-center gap-1.5"><span class="text-xs">${icon}</span> ${opt.meaning}</span>
+                    <span class="text-xs text-slate-400 font-normal font-japanese">${opt.kanji}</span>
+                `;
+          btn.onclick = () => checkQuizAnswer(opt, btn);
+          container.appendChild(btn);
+        });
+
+        speakJapaneseText(currentQuizQuestion.kana);
+      }
+
+      function speakQuizWord() {
+        if (currentQuizQuestion) {
+          speakJapaneseText(currentQuizQuestion.kana);
+        }
+      }
+
+      function checkQuizAnswer(selectedOption, clickedBtn) {
+        const allBtns = document.querySelectorAll(".quiz-opt-btn");
+        allBtns.forEach((btn) => (btn.disabled = true));
+
+        const feedback = document.getElementById("quiz-feedback");
+        feedback.classList.remove("hidden");
+
+        if (selectedOption.id === currentQuizQuestion.id) {
+          quizScore += 10;
+          document.getElementById("quiz-score").textContent =
+            `得分：${quizScore}`;
+          clickedBtn.className =
+            "quiz-opt-btn p-4 rounded-2xl bg-emerald-500 text-white font-semibold text-sm transition-all text-left flex items-center justify-between shadow-md";
+          feedback.className =
+            "mt-6 p-3 rounded-xl w-full text-sm font-semibold bg-emerald-50 text-emerald-700 text-center border border-emerald-200";
+          feedback.innerHTML =
+            '<i class="fa-solid fa-circle-check mr-1.5"></i>答對了！非常棒！';
+        } else {
+          clickedBtn.className =
+            "quiz-opt-btn p-4 rounded-2xl bg-rose-500 text-white font-semibold text-sm transition-all text-left flex items-center justify-between shadow-md";
+          feedback.className =
+            "mt-6 p-3 rounded-xl w-full text-sm font-semibold bg-rose-50 text-rose-700 text-center border border-rose-200";
+          feedback.innerHTML = `<i class="fa-solid fa-circle-xmark mr-1.5"></i>可惜答錯了！正確答案是：<strong>${currentQuizQuestion.meaning}</strong>`;
+        }
+
+        document.getElementById("quiz-next-btn").classList.remove("hidden");
+      }
+
+      function nextQuizQuestion() {
+        generateQuizQuestion();
+      }
+
+      function showQuizResult() {
+        const container = document.getElementById("quiz-options-container");
+        container.innerHTML = `
+                <div class="col-span-full py-6 text-center space-y-4">
+                    <div class="w-16 h-16 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto text-2xl font-bold">
+                        🏆
+                    </div>
+                    <h3 class="text-2xl font-bold text-slate-800">測驗完成！</h3>
+                    <p class="text-sm text-slate-600">你的最終得分：<span class="text-indigo-600 font-bold text-xl">${quizScore}</span> / 100 分</p>
+                    <button onclick="startQuiz()" class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm transition-all shadow-md shadow-indigo-200">
+                        重新測驗 <i class="fa-solid fa-rotate-right ml-1"></i>
+                    </button>
+                </div>
+            `;
+        document.getElementById("quiz-target-kana").textContent =
+          "お疲れ様でした";
+        document.getElementById("quiz-feedback").classList.add("hidden");
+        document.getElementById("quiz-next-btn").classList.add("hidden");
+      }
+
+      /* -------------------------------------------------------------------------
+       * 6. CRUD & MODALS
+       * ------------------------------------------------------------------------- */
+      function openAddWordModal() {
+        document.getElementById("add-modal").classList.remove("hidden");
+      }
+
+      function closeAddWordModal() {
+        document.getElementById("add-modal").classList.add("hidden");
+      }
+
+      function handleAddWordSubmit(e) {
+        e.preventDefault();
+        const cat =
+          document.getElementById("new-cat").value.trim() || "自訂主題";
+        const kana = document.getElementById("new-kana").value.trim();
+        const katakana = document.getElementById("new-katakana").value.trim();
+        const kanji = document.getElementById("new-kanji").value.trim();
+        const romaji = document.getElementById("new-romaji").value.trim();
+        const meaning = document.getElementById("new-meaning").value.trim();
+        const sentenceJa = document
+          .getElementById("new-sentence-ja")
+          .value.trim();
+        const sentenceZh = document
+          .getElementById("new-sentence-zh")
+          .value.trim();
+
+        const newWord = {
+          id: "custom_" + Date.now(),
+          category: cat,
+          kana: kana,
+          katakana: katakana,
+          kanji: kanji,
+          romaji: romaji,
+          meaning: meaning,
+          sentenceJa: sentenceJa || `${kana}を練習します。`,
+          sentenceZh: sentenceZh || `練習${meaning}。`,
+        };
+
+        vocabularyDb.push(newWord);
+        saveDatabase();
+        closeAddWordModal();
+        renderCategoryFilters();
+        filterVocabulary();
+        renderWordList();
+      }
+
+      function deleteWord(id) {
+        if (confirm("確定要刪除這個單字嗎？")) {
+          vocabularyDb = vocabularyDb.filter((w) => w.id !== id);
+          markedWordIds.delete(id);
+          saveDatabase();
+          renderCategoryFilters();
+          filterVocabulary();
+          renderWordList();
+        }
+      }
+
+      function renderWordList() {
+        const tbody = document.getElementById("word-list-tbody");
+        tbody.innerHTML = "";
+
+        document.getElementById("list-total-count").textContent =
+          vocabularyDb.length;
+
+        vocabularyDb.forEach((item) => {
+          const tr = document.createElement("tr");
+          tr.className = "hover:bg-slate-50 transition-colors";
+          const isMarked = markedWordIds.has(item.id);
+          const icon = getCategoryIcon(item.category);
+
+          const katakanaDisplay = item.katakana
+            ? `<span class="text-xs text-indigo-500 font-normal ml-1">(${item.katakana})</span>`
+            : "";
+          const kanjiDisplay = item.kanji
+            ? `<span class="px-2 py-0.5 rounded bg-slate-100 text-xs text-slate-600 font-japanese">${item.kanji}</span>`
+            : '<span class="text-slate-300 text-xs">-</span>';
+
+          tr.innerHTML = `
+                    <td class="px-4 py-3.5 text-center">
+                        <button onclick="toggleStarWordInList('${item.id}')" class="text-base transition-colors ${isMarked ? "text-amber-500" : "text-slate-300 hover:text-amber-400"}">
+                            <i class="fa-solid fa-star"></i>
+                        </button>
+                    </td>
+                    <td class="px-6 py-3.5">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 inline-flex items-center gap-1">
+                            <span>${icon}</span> ${item.category}
+                        </span>
+                    </td>
+                    <td class="px-6 py-3.5 font-japanese text-slate-800 font-bold">
+                        ${item.kana} ${katakanaDisplay}
+                    </td>
+                    <td class="px-6 py-3.5">
+                        ${kanjiDisplay}
+                    </td>
+                    <td class="px-6 py-3.5 font-mono text-indigo-600 text-xs font-semibold">
+                        ${item.romaji}
+                    </td>
+                    <td class="px-6 py-3.5 text-slate-700 font-medium">
+                        ${item.meaning}
+                    </td>
+                    <td class="px-6 py-3.5 text-xs text-slate-500 font-japanese">
+                        ${item.sentenceJa}
+                    </td>
+                    <td class="px-4 py-3.5 text-center space-x-1">
+                        <button onclick="speakJapaneseText('${item.kana}')" class="w-8 h-8 rounded-full bg-indigo-50 text-indigo-600 hover:bg-indigo-100 inline-flex items-center justify-center transition-colors">
+                            <i class="fa-solid fa-volume-high text-xs"></i>
+                        </button>
+                        <button onclick="deleteWord('${item.id}')" class="w-8 h-8 rounded-full bg-rose-50 text-rose-500 hover:bg-rose-100 inline-flex items-center justify-center transition-colors" title="刪除單字">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </td>
+                `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      function toggleStarWordInList(id) {
+        if (markedWordIds.has(id)) {
+          markedWordIds.delete(id);
+        } else {
+          markedWordIds.add(id);
+        }
+        saveDatabase();
+        renderWordList();
+        renderCard();
+      }
+
+      /* -------------------------------------------------------------------------
+       * 7. MODE SWITCHING & KEYBOARD
+       * ------------------------------------------------------------------------- */
+      function switchMode(mode) {
+        currentMode = mode;
+        const cardsView = document.getElementById("view-cards");
+        const listeningView = document.getElementById("view-listening");
+        const quizView = document.getElementById("view-quiz");
+        const listView = document.getElementById("view-list");
+        const toolbar = document.getElementById("toolbar-section");
+
+        const cardsBtn = document.getElementById("mode-cards-btn");
+        const listeningBtn = document.getElementById("mode-listening-btn");
+        const quizBtn = document.getElementById("mode-quiz-btn");
+        const listBtn = document.getElementById("mode-list-btn");
+
+        cardsView.classList.add("hidden");
+        listeningView.classList.add("hidden");
+        quizView.classList.add("hidden");
+        listView.classList.add("hidden");
+
+        cardsBtn.className =
+          "px-3.5 py-1.5 rounded-lg transition-all hover:text-indigo-600";
+        listeningBtn.className =
+          "px-3.5 py-1.5 rounded-lg transition-all hover:text-indigo-600";
+        quizBtn.className =
+          "px-3.5 py-1.5 rounded-lg transition-all hover:text-indigo-600";
+        listBtn.className =
+          "px-3.5 py-1.5 rounded-lg transition-all hover:text-indigo-600";
+
+        if (mode === "cards") {
+          toolbar.classList.remove("hidden");
+          cardsView.classList.remove("hidden");
+          cardsBtn.className =
+            "px-3.5 py-1.5 rounded-lg transition-all bg-white text-indigo-600 shadow-sm";
+        } else if (mode === "listening") {
+          toolbar.classList.remove("hidden");
+          listeningView.classList.remove("hidden");
+          listeningView.classList.add("flex");
+          listeningBtn.className =
+            "px-3.5 py-1.5 rounded-lg transition-all bg-white text-indigo-600 shadow-sm";
+          startListeningQuiz();
+        } else if (mode === "quiz") {
+          toolbar.classList.remove("hidden");
+          quizView.classList.remove("hidden");
+          quizView.classList.add("flex");
+          quizBtn.className =
+            "px-3.5 py-1.5 rounded-lg transition-all bg-white text-indigo-600 shadow-sm";
+          startQuiz();
+        } else if (mode === "list") {
+          toolbar.classList.add("hidden");
+          listView.classList.remove("hidden");
+          listBtn.className =
+            "px-3.5 py-1.5 rounded-lg transition-all bg-white text-indigo-600 shadow-sm";
+          renderWordList();
+        }
+      }
+
+      document.addEventListener("keydown", function (e) {
+        if (
+          ["INPUT", "TEXTAREA", "SELECT"].includes(
+            document.activeElement.tagName,
+          )
+        )
+          return;
+
+        if (e.code === "Space") {
+          e.preventDefault();
+          if (currentMode === "cards") flipCard();
+          else if (currentMode === "listening") flipListeningCard();
+        } else if (e.code === "ArrowRight") {
+          e.preventDefault();
+          if (currentMode === "cards") nextCard();
+        } else if (e.code === "ArrowLeft") {
+          e.preventDefault();
+          if (currentMode === "cards") prevCard();
+        } else if (e.key === "s" || e.key === "S") {
+          e.preventDefault();
+          if (currentMode === "cards") speakCurrentWord();
+          else if (currentMode === "listening") playCurrentListeningAudio();
+        }
+      });
+
+      window.onload = function () {
+        loadDatabase();
+        filterVocabulary();
+      };
+    </script>
+  </body>
+</html>
